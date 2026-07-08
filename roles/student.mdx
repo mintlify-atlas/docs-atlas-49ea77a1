@@ -1,0 +1,143 @@
+---
+title: "Student Role: Self-Service Enrollment and Request Submission"
+sidebarTitle: "Student"
+description: "Students can view their own enrolled courses, submit academic requests, and review their enrollment history using their carnet as login username."
+---
+
+Students have a read-oriented experience within the system. They can view the courses they are enrolled in, submit academic requests, and browse the enrollment history stack — but they cannot modify the course catalog, manage other students' records, or perform any enrollment operations. All data shown in student-facing panels is automatically filtered to the authenticated student's own carnet.
+
+## Available Panels
+
+<Steps>
+  <Step title="Mis cursos matriculados">
+    Opens `PanelMisMatriculas`, which filters the shared `ListaMatricula` to display only the courses linked to the logged-in student's carnet:
+
+    ```java
+    // MenuPrincipal.java — Mis cursos matriculados action
+    new PanelMisMatriculas(
+        listaMatricula,
+        usuarioActual.getCarnet(), // student's own carnet
+        arbolEstudiantes
+    )
+    ```
+
+    The panel calls `ListaMatricula.buscarPorCarnet(carnet)` internally to retrieve the filtered enrollment list. Students cannot view or modify enrollments belonging to other carnets.
+  </Step>
+  <Step title="Solicitudes">
+    Opens `PanelSolicitudesEstudiante`, where students can submit new academic requests and track the status of existing ones. Requests are added to the shared `Queue<Solicitud>` (`colaSolicitudes`) and later resolved by an administrator through the **Atender Solicitudes** panel.
+
+    ```java
+    // MenuPrincipal.java — Solicitudes action
+    new PanelSolicitudesEstudiante(colaSolicitudes)
+    ```
+  </Step>
+  <Step title="Historial Académico">
+    Opens `PanelHistorial`, a read-only view of the `PilaAcciones_U3` stack. Students can inspect the chronological history of all enrollment actions. The carnet array passed to the panel is derived from the full `ArbolEstudiantes` in-order traversal, but student users are expected only to review their own records.
+
+    ```java
+    // MenuPrincipal.java — Historial action
+    String[] arregloCarnets = carnets.toArray(new String[0]);
+    PanelHistorial panel = new PanelHistorial(pilaHistorial, arregloCarnets);
+    ```
+  </Step>
+</Steps>
+
+## Panels Not Accessible to Students
+
+The following buttons are hidden when the authenticated user is a student:
+
+| Panel | Visibility Rule |
+|---|---|
+| **Gestión de Cursos** | `esAdmin \|\| esSecretaria` — students excluded |
+| **Gestión de Estudiantes** | `esAdmin \|\| esSecretaria` — students excluded |
+| **Matrícula** | `esAdmin \|\| esSecretaria` — students excluded |
+| **Atender Solicitudes** | `esAdmin` only |
+
+## Authentication
+
+Students authenticate using their **carnet** as the username and the fixed password `"1234"`. This is verified by `CuentasEstudiantes.autenticar()`, which reads from a local plain-text file rather than the SQL Server database:
+
+```java
+// CuentasEstudiantes.java
+public static final String PASSWORD_DEFECTO = "1234";
+
+public static boolean autenticar(String usuario, String password) {
+    if (usuario == null || password == null
+            || !PASSWORD_DEFECTO.equals(password)) {
+        return false;
+    }
+    // Reads ~/.proyecto_utp_aed_datos/cuentas_estudiantes.txt
+    // Returns true if the trimmed username appears as a line in the file
+}
+```
+
+The accounts file is located at:
+
+```
+~/.proyecto_utp_aed_datos/cuentas_estudiantes.txt
+```
+
+Each non-blank, non-comment line in the file is treated as a valid carnet. Authentication succeeds when the submitted username matches a line in the file **and** the password equals `PASSWORD_DEFECTO`.
+
+## Account Auto-Creation
+
+Students do not self-register. When a secretary or administrator enrolls a student through the **Matrícula** panel for the first time, `CuentasEstudiantes.registrarPorMatricula(carnet)` is invoked automatically:
+
+```java
+// CuentasEstudiantes.java
+public static void registrarPorMatricula(String carnetRaw) {
+    String carnet = Strings.nullToEmpty(carnetRaw).trim();
+    if (carnet.isEmpty()) return;
+
+    File f = archivo();
+    FileUtils.forceMkdir(f.getParentFile());
+    Set<String> carnets = leerCarnets(f);
+    if (carnets.contains(carnet)) return; // idempotent
+
+    carnets.add(carnet);
+    FileUtils.writeLines(f, StandardCharsets.UTF_8.name(), carnets);
+}
+```
+
+The method is idempotent — enrolling the same student multiple times will not create duplicate entries.
+
+<Note>
+  A student account is created the **first time** the student is enrolled. Until that enrollment occurs, the carnet is not present in the accounts file and the student cannot log in.
+</Note>
+
+## The `Usuario` Object for Students
+
+When a student successfully authenticates, `UsuarioDAO` constructs the `Usuario` object with the carnet field populated:
+
+```java
+// UsuarioDAO.java — autenticarFallback(), student branch
+if (CuentasEstudiantes.autenticar(username, password)) {
+    return new Usuario(username, password, "Estudiante", username);
+    //                                                   ^^^^^^^^
+    //                               carnet = username (the carnet they logged in with)
+}
+```
+
+This carnet is later retrieved by `MenuPrincipal` via `usuarioActual.getCarnet()` to filter enrollment data in `PanelMisMatriculas`.
+
+Compare this with the `Usuario` constructor used for admin and secretary accounts, where `carnet` is `null`:
+
+```java
+// Usuario.java — constructors
+public Usuario(String username, String password, String rol) {
+    this(username, password, rol, null); // carnet = null
+}
+
+public Usuario(String username, String password, String rol, String carnet) {
+    // carnet is set only when provided (students)
+    this.carnet = carnet;
+}
+```
+
+<Tip>
+  Students cannot change their own password. The password is always `"1234"` — the value of `CuentasEstudiantes.PASSWORD_DEFECTO`. If a password reset mechanism is needed in the future, it would require modifying `CuentasEstudiantes` to support a `username:password` file format instead of carnet-per-line.
+</Tip>
+
+<Warning>
+  Because the accounts file stores only carnets (no hashed passwords), anyone with read access to `~/.proyecto_utp_aed_datos/cuentas_estudiantes.txt` can enumerate all student carnets. Restrict filesystem permissions on that directory in multi-user environments.
+</Warning>

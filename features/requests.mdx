@@ -1,0 +1,181 @@
+---
+title: "Academic Request Management: FIFO Queue for Student Petitions"
+sidebarTitle: "Requests"
+description: "Students submit academic requests that enter a FIFO queue. Administrators review and resolve each request, recording the attention date and status."
+---
+
+The academic request system allows students to file formal petitions — such as certificate requests, career changes, or duplicate ID cards — through `PanelSolicitudesEstudiante`. Each petition enters a **FIFO queue** (`java.util.Queue<Solicitud>` backed by `LinkedList`), ensuring requests are processed in the order they were submitted. Administrators then work through the queue from `PanelAdministradorSolicitudes`, resolving each request and recording the resolution timestamp.
+
+## The `Solicitud` Data Model
+
+Each request record captures the submission context and tracks its resolution state.
+
+| Field           | Type            | Description                                               | Default / Constraint         |
+| --------------- | --------------- | --------------------------------------------------------- | ---------------------------- |
+| `carnet`        | `String`        | Carnet of the student who submitted the request.          | Non-null (Guava `checkNotNull`) |
+| `tipo`          | `String`        | Category of the request (see request types below).       | Non-null                     |
+| `descripcion`   | `String`        | Free-text detail from the student.                        | Empty string if null (Guava `Strings.nullToEmpty`) |
+| `fecha`         | `LocalDateTime` | Submission timestamp — set to `LocalDateTime.now()`.     | Set automatically on creation |
+| `atendida`      | `boolean`       | Whether the request has been resolved by an admin.        | `false` on creation          |
+| `fechaAtencion` | `LocalDateTime` | Resolution timestamp — set by the admin when processing. | `null` until attended        |
+
+The short constructor used when a student submits a new request:
+
+```java
+public Solicitud(String carnet, String tipo, String descripcion) {
+    this(carnet, tipo, descripcion, LocalDateTime.now(), false, null);
+}
+```
+
+### Available Request Types
+
+The student panel offers the following types via a combo-box:
+
+- Certificado de matrícula
+- Constancia de estudiante activo
+- Cambio de carrera
+- Cambio de grupo o curso
+- Duplicado de carnet
+- Información adicional
+
+---
+
+## Student Workflow — `PanelSolicitudesEstudiante`
+
+<Steps>
+  <Step title="Submit a Request">
+    The student fills in their **Carnet**, selects a **Tipo de solicitud** from the combo-box, and enters a **Descripción**. Clicking **Enviar Solicitud** triggers the submission logic.
+
+    The panel validates that `carnet` and `descripcion` are non-empty using Guava `Strings.isNullOrEmpty`, then creates the `Solicitud` and enqueues it:
+
+    ```java
+    // Validation via Guava
+    if (Strings.isNullOrEmpty(carnet) || Strings.isNullOrEmpty(descripcion)) {
+        JOptionPane.showMessageDialog(this, "⚠️ Por favor completa todos los campos.");
+        return;
+    }
+
+    Solicitud solicitud = new Solicitud(carnet, tipo, descripcion);
+    colaSolicitudes.offer(solicitud); // FIFO enqueue
+    ```
+
+    A confirmation dialog displays the carnet, request type, and submission timestamp (formatted via `getFechaFormateada()`).
+  </Step>
+
+  <Step title="View Own Requests">
+    The student's request history is visible within the confirmation dialog shown immediately after submission. A full listing panel filtered by carnet can be built by iterating the queue and matching `solicitud.getCarnet().equals(carnet)`.
+
+    <Note>
+      In the current implementation, `PanelSolicitudesEstudiante` is a submission-only form. The admin panel (`PanelAdministradorSolicitudes`) holds the split-view of pending and attended requests.
+    </Note>
+  </Step>
+</Steps>
+
+---
+
+## Administrator Workflow — `PanelAdministradorSolicitudes`
+
+The administrator panel is accessible **only to users with the `admin` role**. Access from `MenuPrincipal` checks the role before instantiating the panel:
+
+```java
+if (!(rolClick.equals("admin") || rolClick.equals("administrador"))) {
+    JOptionPane.showMessageDialog(this, "Acceso restringido solo para administradores.");
+    return;
+}
+```
+
+The panel is divided into two tables by a `JSplitPane`:
+
+<CardGroup cols={2}>
+  <Card title="Solicitudes Pendientes" icon="clock">
+    Lists all requests still in the queue (`atendida = false`), displayed in FIFO order. Columns: Carnet, Tipo, Descripción, Fecha de Envío.
+  </Card>
+  <Card title="Solicitudes Atendidas" icon="circle-check">
+    Lists all requests resolved in the current session (moved out of the queue), stored in a local `List<Solicitud>`. Columns: Carnet, Tipo, Descripción, Fecha de Envío, Fecha de Atención.
+  </Card>
+</CardGroup>
+
+<Steps>
+  <Step title="View All Pending Requests">
+    On load, `actualizarTablas()` iterates the `Queue<Solicitud>` (without consuming it) to populate the pending table. Requests appear in FIFO order — the oldest request is at the top.
+
+    ```java
+    for (Solicitud s : colaSolicitudes) {
+        modeloPendientes.addRow(new Object[]{
+            s.getCarnet(), s.getTipo(),
+            s.getDescripcion(), s.getFechaFormateada()
+        });
+    }
+    ```
+  </Step>
+
+  <Step title="Mark as Attended">
+    Click **Atender Siguiente**. The panel calls `colaSolicitudes.poll()` to dequeue the **oldest** request (FIFO), marks it as attended, records the resolution timestamp, and moves it to the attended list:
+
+    ```java
+    Solicitud s = colaSolicitudes.poll(); // removes from queue
+    s.setAtendida(true);
+    s.setFechaAtencion(LocalDateTime.now());
+    solicitudesAtendidas.add(s);
+    actualizarTablas(); // refreshes both tables
+    ```
+
+    Both tables are immediately refreshed to reflect the change.
+  </Step>
+</Steps>
+
+---
+
+## Queue Behaviour
+
+The queue is instantiated in `MenuPrincipal` as a `LinkedList` and passed by reference to both panels:
+
+```java
+// MenuPrincipal.java
+private Queue<Solicitud> colaSolicitudes = new LinkedList<>();
+```
+
+| Operation | Method             | Effect                                                 |
+| --------- | ------------------ | ------------------------------------------------------ |
+| Enqueue   | `offer(solicitud)` | Adds to the tail of the queue (student submission).    |
+| Inspect   | `for-each`         | Iterates without consuming — used for table display.   |
+| Dequeue   | `poll()`           | Removes and returns the head (admin resolution).       |
+| Check empty | `isEmpty()`      | Returns `true` if no pending requests remain.          |
+
+---
+
+## Date Formatting
+
+`Solicitud` exposes two formatted date helpers, both using the pattern `"yyyy-MM-dd HH:mm"`:
+
+```java
+// Submission timestamp
+public String getFechaFormateada() {
+    return fecha.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+}
+
+// Resolution timestamp (empty string if not yet attended)
+public String getFechaAtencionFormateada() {
+    return (fechaAtencion != null)
+        ? fechaAtencion.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        : "";
+}
+```
+
+These methods are called directly by both panels when populating the table rows.
+
+---
+
+## Persistence
+
+Solicitudes are saved to a tab-separated file (`solicitudes.tsv`) with six columns:
+
+| Column 1 | Column 2 | Column 3    | Column 4 | Column 5       | Column 6         |
+| -------- | -------- | ----------- | -------- | -------------- | ---------------- |
+| carnet   | tipo     | descripcion | fecha    | atendida (0/1) | fechaAtencion    |
+
+`atendida` is serialised as `0` (false) or `1` (true). `fechaAtencion` is an empty string when null.
+
+<Warning>
+  The queue is **shared in memory** between `PanelSolicitudesEstudiante` and `PanelAdministradorSolicitudes` via the same `Queue<Solicitud>` reference held in `MenuPrincipal`. If the application is restarted, any queued but unattended requests that were not persisted to `solicitudes.tsv` will be lost. Ensure persistence is invoked on application close.
+</Warning>

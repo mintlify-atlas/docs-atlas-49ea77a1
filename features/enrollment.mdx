@@ -1,0 +1,193 @@
+---
+title: "Student Enrollment: Register and Manage Course Registrations"
+sidebarTitle: "Enrollment"
+description: "Enroll students in courses, view and cancel registrations, and track all enrollment actions in the undo stack. Export to Excel."
+---
+
+Enrollment is managed through two complementary panels. **`PanelMatricula`** is available to **Administrator** and **Secretary** roles and provides the full enrollment management interface — register, update, cancel, and undo. **`PanelMisMatriculas`** is exclusive to **Students** and shows only their own enrolled courses. Both panels share the same `ListaMatricula` singly-linked list as the in-memory store, backed by `MatriculaDAO` for SQL Server persistence. Every enrollment or cancellation is also pushed onto the shared `PilaAcciones_U3` stack so that actions can be reviewed in the History panel and undone if needed.
+
+## The `Matricula` Data Model
+
+A `Matricula` record links one `Estudiante` to one `Curso`. It has no independent scalar fields of its own — its logical identity is the composite key **(carnet, codigoCurso)**.
+
+| Field        | Type         | Description                                 | Constraint                      |
+| ------------ | ------------ | ------------------------------------------- | ------------------------------- |
+| `estudiante` | `Estudiante` | The enrolled student (full object reference). | Non-null (Guava `checkNotNull`) |
+| `curso`      | `Curso`      | The course being enrolled in.               | Non-null (Guava `checkNotNull`) |
+
+```java
+public Matricula(Estudiante estudiante, Curso curso) {
+    this.estudiante = checkNotNull(estudiante, "El estudiante no puede ser nulo");
+    this.curso      = checkNotNull(curso,      "El curso no puede ser nulo");
+}
+```
+
+Both referenced objects are resolved from their respective in-memory structures (`ArbolEstudiantes` and `ListaCursos`) before the `Matricula` is constructed, ensuring referential integrity at the application layer.
+
+---
+
+## `ListaMatricula` — The Core Structure
+
+`ListaMatricula` is a **custom singly-linked list** whose nodes each hold a `Matricula` reference and a pointer to the next node. It supports O(n) traversal, O(n) search by composite key, and O(1) head deletion.
+
+Key methods used by the enrollment panels:
+
+| Method | Description |
+| ------ | ----------- |
+| `agregar(Matricula)` | Appends a new node at the tail. |
+| `buscar(carnet, codigoCurso)` | Linear scan returning the matching `Matricula` or `null`. |
+| `buscarPorCarnet(carnet)` | Returns a `List<Matricula>` filtered by student carnet. |
+| `eliminar(carnet, codigoCurso)` | Removes the node matching the composite key; returns `true` on success. |
+| `recorrer(Consumer<Matricula>)` | Iterates all nodes, used for table rendering and export. |
+| `limpiar()` | Resets the list to empty (called before reloading from SQL). |
+
+---
+
+## Enrollment Operations
+
+<Steps>
+  <Step title="Enroll a Student (Registrar)">
+    Select a **Carnet** and a **Código Curso** from the combo-boxes (populated from `ArbolEstudiantes.inorden()` and `ListaCursos.recorrer()` respectively), then click **Registrar**.
+
+    The panel resolves both objects from their structures, calls `MatriculaDAO.insertar(carnet, codigo)`, and on success reloads the list from SQL. It also registers the student account via `CuentasEstudiantes.registrarPorMatricula(carnet)`.
+
+    ```java
+    Estudiante est = arbolEstudiantes.buscar(carnet);
+    Curso curso    = listaCursos.buscar(codigo);
+    Matricula m    = new Matricula(est, curso);
+
+    dao.MatriculaDAO matriculaDAO = new dao.MatriculaDAO();
+    boolean exitoSQL = matriculaDAO.insertar(carnet, codigo);
+    if (exitoSQL) {
+        CuentasEstudiantes.registrarPorMatricula(carnet);
+        cargarMatriculasDesdeSQL();
+    }
+    ```
+  </Step>
+
+  <Step title="Search Enrollments by Student">
+    `ListaMatricula.buscarPorCarnet(carnet)` performs a linear scan and returns every `Matricula` whose student carnet matches (case-insensitive). This is used both by the admin table view and by `PanelMisMatriculas` for the student self-view.
+
+    ```java
+    List<Matricula> misMatriculas = listaMatricula.buscarPorCarnet("2024001");
+    ```
+  </Step>
+
+  <Step title="Search a Specific Enrollment">
+    When a row is selected in the context menu for update, the panel looks up the exact `Matricula` by the composite key:
+
+    ```java
+    Matricula encontrada = listaMatricula.buscar(carnet, codigoCurso);
+    ```
+  </Step>
+
+  <Step title="Cancel an Enrollment (Eliminar)">
+    Right-click a row and choose **Eliminar**. A confirmation dialog is shown. On approval, `MatriculaDAO.eliminar(carnet, codigoCurso)` removes the record from SQL and `cargarMatriculasDesdeSQL()` rebuilds the in-memory list.
+
+    ```java
+    dao.MatriculaDAO matriculaDAO = new dao.MatriculaDAO();
+    matriculaDAO.eliminar(carnet, codigo);
+    cargarMatriculasDesdeSQL();
+    ```
+  </Step>
+
+  <Step title="Undo the Last Action (Deshacer)">
+    Click **Deshacer** to pop the most recent action from `PilaAcciones_U3` and reverse it. The stack supports three reversible action types:
+
+    | Action type      | Undo behaviour                                                 |
+    | ---------------- | -------------------------------------------------------------- |
+    | `"REGISTRO"`     | Calls `MatriculaDAO.eliminar()` to remove the enrollment.      |
+    | `"ELIMINACIÓN"`  | Calls `MatriculaDAO.insertar()` to restore the enrollment.     |
+    | `"ACTUALIZACIÓN"`| Removes the current record and re-inserts the previous state.  |
+
+    ```java
+    AccionMatricula ultima = pilaHistorial.desapilar();
+    // ...switch on ultima.getTipo() to invert the operation
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Student Self-View (`PanelMisMatriculas`)
+
+When a student logs in, the `PanelMisMatriculas` panel is shown instead of the full enrollment manager. It receives the logged-in student's `carnet` (from `Usuario.getCarnet()`) and uses `buscarPorCarnet` to filter only their own records:
+
+```java
+List<Matricula> mis = listaMatricula.buscarPorCarnet(carnet);
+for (Matricula m : mis) {
+    modelo.addRow(new Object[]{
+        m.getCurso().getCodigo(),
+        m.getCurso().getNombre(),
+        m.getCurso().getCreditos(),
+        m.getCurso().getSemestre()
+    });
+}
+```
+
+The table shows **Código**, **Curso**, **Créditos**, and **Semestre** columns (course-centric view, not admin-centric). The student can also download their own enrollment report using the **Descargar reporte** button.
+
+<Note>
+  If the logged-in student has no carnet linked to their user account, or has not yet been enrolled by the secretary, the panel displays an informational dialog instructing them to contact the secretariat.
+</Note>
+
+---
+
+## Action History Tracking
+
+Every enrollment and cancellation in `PanelMatricula` is pushed onto the `PilaAcciones_U3` stack for audit and undo purposes. See the [History](/features/history) page for full details on the stack structure.
+
+```java
+// Pushing an enrollment action onto the stack
+pilaHistorial.apilar(new AccionMatricula("REGISTRO", matricula));
+
+// Pushing a cancellation
+pilaHistorial.apilar(new AccionMatricula("ELIMINACIÓN", matricula));
+```
+
+---
+
+## Excel Export
+
+Both panels support exporting enrollments to Excel. Click **Exportar a Excel** (admin panel) or **Descargar reporte** (student panel). A file-chooser opens:
+
+- Admin panel default filename: `matriculas.xlsx`
+- Student panel default filename: `reporte_matriculas.xls`
+
+The export calls:
+
+```java
+ExportadorExcel.exportarMatriculas(listaMatricula, archivo);
+```
+
+For the student report, a filtered `ListaMatricula` containing only that student's records is passed instead. The exported sheet contains four columns:
+
+| Column A | Column B  | Column C     | Column D   |
+| -------- | --------- | ------------ | ---------- |
+| Carnet   | Estudiante| Código Curso | Curso      |
+
+---
+
+## Full Usage Example
+
+```java
+// Resolve student and course from in-memory structures
+Estudiante est = arbolEstudiantes.buscar("2024001");
+Curso cur      = listaCursos.buscar("AED101");
+
+// Create and persist the enrollment
+Matricula m = new Matricula(est, cur);
+listaMatricula.agregar(m);
+pilaHistorial.apilar(new AccionMatricula("REGISTRO", m));
+
+// Student self-view: filter enrollments by carnet
+List<Matricula> misMatriculas = listaMatricula.buscarPorCarnet("2024001");
+
+// Cancel a specific enrollment
+listaMatricula.eliminar("2024001", "AED101");
+pilaHistorial.apilar(new AccionMatricula("ELIMINACIÓN", m));
+```
+
+<Tip>
+  The combo-boxes in `PanelMatricula` are populated with `arbolEstudiantes.inorden()` and `listaCursos.recorrer()` respectively. If a newly registered student or course does not appear in the drop-downs, switch to the Students or Courses panel and refresh — the in-memory structures will be reloaded from the database, and returning to the Enrollment panel will repopulate the combos.
+</Tip>

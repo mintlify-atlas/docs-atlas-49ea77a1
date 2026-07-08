@@ -1,47 +1,102 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with Sistema de Gestión Académica"
+sidebarTitle: "Quickstart"
+description: "Set up SQL Server, configure credentials, build with Ant, and log in to the academic management system in four steps."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
+This guide walks you through everything you need to have the Sistema de Gestión Académica running on your machine and logged in as one of the three default users. By the end you will have created the SQL Server database, configured your connection credentials, compiled the project with Apache Ant, and verified role-based access through the login screen.
 
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+<Note>
+**Prerequisites** before you begin:
 
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+- **Java 21 or later** installed and available on your `PATH`
+- **Microsoft SQL Server** running locally (any recent Express or Developer edition works)
+- **Apache Ant** installed, or **NetBeans IDE** (which bundles Ant automatically)
+- **Git** to clone the repository: `git clone https://github.com/kenri89/PROYECTO_UTP_AED_1_1.git`
+</Note>
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Create the database">
+    Open SQL Server Management Studio (SSMS) or any SQL Server client and run the following statement to create the database:
+
+    ```sql
+    CREATE DATABASE iestp_peru_japon;
+    GO
+
+    USE iestp_peru_japon;
+    GO
+    ```
+
+    Next, execute the full `schema.sql` file from the project root against that database. This creates the five required tables and inserts the three default users:
+
+    | Table | Description |
+    |---|---|
+    | `usuarios` | Authentication table — stores username, password, and role |
+    | `Cursos` | Course catalog with code, name, credits, and semester |
+    | `Estudiantes` | Student records keyed on `carnet` |
+    | `Matriculas` | Enrollment records linking a student carnet to a course code |
+    | `Solicitudes` | Academic requests submitted by students |
+
+    From SSMS, use **File → Open → schema.sql** and click **Execute**, or run it from the command line:
 
     ```bash
-    npm install your-package
+    sqlcmd -S localhost -U sa -P your_password -i schema.sql
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+  <Step title="Configure credentials">
+    Open `src/config.properties` in any text editor and update the values to match your SQL Server installation:
+
+    ```properties
+    # Configuracion de base de datos
+    db.server=localhost
+    db.port=1433
+    db.name=iestp_peru_japon
+    db.user=sa
+    db.password=your_password
+    db.encrypt=true
+    db.trustCertificate=true
+    ```
+
+    The `ConexionSQL` utility reads this file at startup using `getClass().getResourceAsStream("/config.properties")`. All five properties (`db.server`, `db.port`, `db.name`, `db.user`, `db.password`) must be present or the JDBC connection will fail and the application will fall back to local TSV files.
+  </Step>
+
+  <Step title="Build and run">
+    From the project root directory, compile and launch with a single Ant command:
 
     ```bash
-    your-cli init
+    ant run
+    ```
+
+    Ant reads `build.xml` (which delegates to `nbproject/build-impl.xml`), compiles all sources under `src/`, bundles the libraries from `lib/`, and launches the main class `gui.Main`.
+
+    **Alternative — NetBeans IDE:**
+
+    1. Open NetBeans and choose **File → Open Project**.
+    2. Navigate to the cloned repository root and open it as an Ant project.
+    3. Press **F6** (or click the **Run Project** button) to build and run.
+
+    A login window titled **"Inicio de Sesión"** will appear once startup completes. The Logback console will print:
+
+    ```
+    INFO  gui.Main - Iniciando Sistema de Gestión Académica - PROYECTO_UTP_AED_1
+    INFO  gui.Main - Ventana de login abierta
     ```
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
 
-    ```bash
-    your-cli start
-    ```
+  <Step title="Log in">
+    The schema seeds three default accounts. Enter the username, password, and select the matching role from the drop-down before clicking **Ingresar**:
+
+    | Username | Password | Role (drop-down) | Access |
+    |---|---|---|---|
+    | `admin` | `1234` | Administrador | Full access — courses, students, enrollment, history, requests, and admin request management |
+    | `secretaria` | `1234` | Secretaría | Courses, students, enrollment, and student requests |
+    | `estudiante` | `1234` | Estudiante | Own enrolled courses, academic history, and submitting requests |
+
+    On successful login, a welcome dialog confirms your role and the main window (`MenuPrincipal`) opens showing only the navigation buttons that apply to your role.
   </Step>
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+<Note>
+**Local TSV fallback:** If SQL Server is not reachable at startup, the application automatically reads and writes data to tab-separated files stored in the `~/.proyecto_utp_aed_datos/` directory in your home folder (`PersistenciaAcademica` handles this transparently). Changes made in offline mode are persisted to those TSV files and will be available the next time you run the application without a database connection.
+</Note>

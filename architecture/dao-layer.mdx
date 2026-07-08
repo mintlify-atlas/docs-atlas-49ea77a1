@@ -1,0 +1,206 @@
+---
+title: "DAO Layer: SQL Server Data Access with PreparedStatement"
+sidebarTitle: "DAO Layer"
+description: "Four DAO interfaces and their SQL Server implementations handle all database CRUD using PreparedStatement. ConexionSQL manages the JDBC connection from config.properties."
+---
+
+The `dao` package is the single point of contact between the application's in-memory data structures and the SQL Server database. It defines four interfaces — `IEstudianteDAO`, `ICursoDAO`, `IMatriculaDAO`, and `IUsuarioDAO` — each with a concrete implementation. Every write operation uses `PreparedStatement` with positional parameters, meaning no SQL is ever built by concatenating user-supplied strings. If the database is unreachable at runtime, each DAO method returns `false` or an empty list and logs a warning, allowing the GUI to continue working with in-memory state.
+
+## ConexionSQL
+
+`util.ConexionSQL` is the single class responsible for opening JDBC connections. It reads five mandatory keys (plus two TLS flags) from `config.properties` on the classpath. If the file is absent, built-in defaults are used so that the application can start even without a custom configuration.
+
+```properties
+# config.properties (src/config.properties)
+db.server=localhost
+db.port=1433
+db.name=iestp_peru_japon
+db.user=sa
+db.password=1234
+db.encrypt=true
+db.trustCertificate=true
+```
+
+The JDBC URL is assembled at runtime as:
+
+```
+jdbc:sqlserver://<db.server>:<db.port>;databaseName=<db.name>;encrypt=<db.encrypt>;trustServerCertificate=<db.trustCertificate>;
+```
+
+User credentials (`db.user` / `db.password`) are passed separately to `DriverManager.getConnection()` rather than embedded in the URL string. Properties are cached after the first load so the file is only read once per JVM session.
+
+<Note>
+  The JDBC driver in use is **mssql-jdbc 13.4.0** (Microsoft's official SQL
+  Server JDBC driver). Make sure `mssql-jdbc-13.4.0.jre11.jar` is on the
+  runtime classpath before launching the application.
+</Note>
+
+## DAO Interface Overview
+
+Each interface maps to one database table and exposes the minimum operations required by the GUI panels. The table below summarises the relationships:
+
+| Interface | Implementation | Managed Entity |
+|---|---|---|
+| `IEstudianteDAO` | `EstudianteDAO` | Students — `Estudiantes` table (`carnet` PK) |
+| `ICursoDAO` | `CursoDAO` | Courses — `Cursos` table (`codigo` PK) |
+| `IMatriculaDAO` | `MatriculaDAO` | Enrollments — `Matriculas` table (`carnet` + `codigo_curso` FK pair) |
+| `IUsuarioDAO` | `UsuarioDAO` | Users / login — `usuarios` table |
+
+## IEstudianteDAO
+
+`IEstudianteDAO` covers the full CRUD lifecycle for the `Estudiantes` table.
+
+| Method | Parameters | Return | SQL |
+|---|---|---|---|
+| `insertar` | `carnet`, `nombre`, `carrera` | `boolean` | `INSERT INTO Estudiantes (carnet, nombre, carrera) VALUES (?, ?, ?)` |
+| `listar` | — | `List<String[]>` | `SELECT carnet, nombre, carrera FROM Estudiantes` |
+| `actualizar` | `carnet`, `nombre`, `carrera` | `boolean` | `UPDATE Estudiantes SET nombre = ?, carrera = ? WHERE carnet = ?` |
+| `eliminar` | `carnet` | `boolean` | `DELETE FROM Estudiantes WHERE carnet = ?` |
+
+<ParamField path="carnet" type="String" required>
+  Primary key — the student's registration number (e.g. `"2024001"`). Must be
+  unique across the `Estudiantes` table.
+</ParamField>
+
+<ParamField path="nombre" type="String" required>
+  Full name of the student (up to 100 characters).
+</ParamField>
+
+<ParamField path="carrera" type="String" required>
+  Degree programme name (up to 100 characters, e.g. `"Computación"`).
+</ParamField>
+
+## ICursoDAO
+
+`ICursoDAO` manages the course catalogue stored in the `Cursos` table.
+
+| Method | Parameters | Return | SQL |
+|---|---|---|---|
+| `insertar` | `codigo`, `nombre`, `creditos`, `semestre` | `boolean` | `INSERT INTO Cursos (codigo, nombre, creditos, semestre) VALUES (?, ?, ?, ?)` |
+| `listar` | — | `List<String[]>` | `SELECT codigo, nombre, creditos, semestre FROM Cursos` |
+| `actualizar` | `codigo`, `nombre`, `creditos`, `semestre` | `boolean` | `UPDATE Cursos SET nombre = ?, creditos = ?, semestre = ? WHERE codigo = ?` |
+| `eliminar` | `codigo` | `boolean` | `DELETE FROM Cursos WHERE codigo = ?` |
+
+<ParamField path="codigo" type="String" required>
+  Primary key — the course code (e.g. `"AED101"`). Up to 20 characters.
+</ParamField>
+
+<ParamField path="nombre" type="String" required>
+  Descriptive course title (up to 100 characters).
+</ParamField>
+
+<ParamField path="creditos" type="int" required>
+  Number of academic credits assigned to the course.
+</ParamField>
+
+<ParamField path="semestre" type="int" required>
+  Semester number in which the course is taught (typically 1–10).
+</ParamField>
+
+## IMatriculaDAO
+
+`IMatriculaDAO` records which students are enrolled in which courses. The `Matriculas` table uses a surrogate auto-increment `id`, but enrollment uniqueness is enforced by the `(carnet, codigo_curso)` pair.
+
+| Method | Parameters | Return | SQL |
+|---|---|---|---|
+| `insertar` | `carnet`, `codigoCurso` | `boolean` | `INSERT INTO Matriculas (carnet, codigo_curso) VALUES (?, ?)` |
+| `listar` | — | `List<String[]>` | `SELECT carnet, codigo_curso FROM Matriculas` |
+| `eliminar` | `carnet`, `codigoCurso` | `boolean` | `DELETE FROM Matriculas WHERE carnet = ? AND codigo_curso = ?` |
+
+<ParamField path="carnet" type="String" required>
+  Foreign key referencing `Estudiantes(carnet)`.
+</ParamField>
+
+<ParamField path="codigoCurso" type="String" required>
+  Foreign key referencing `Cursos(codigo)`.
+</ParamField>
+
+## IUsuarioDAO
+
+`IUsuarioDAO` has a single method used exclusively for login.
+
+| Method | Parameters | Return |
+|---|---|---|
+| `autenticar` | `username`, `password`, `rolSeleccionado` | `Usuario` or `null` |
+
+`UsuarioDAO.autenticar()` queries `usuarios` with a case-insensitive username match (`LOWER(username) = LOWER(?)`). If the database is unavailable or the credentials are not found in the table, it automatically falls back to `autenticarFallback()`, which checks hardcoded default accounts (`admin/1234`, `secretaria/1234`) or delegates student authentication to `CuentasEstudiantes`.
+
+<ParamField path="username" type="String" required>
+  Login username, matched case-insensitively against the `usuarios` table.
+</ParamField>
+
+<ParamField path="password" type="String" required>
+  Plain-text password compared against the stored value after trimming
+  whitespace.
+</ParamField>
+
+<ParamField path="rolSeleccionado" type="String" required>
+  Role selected in the login form (`"Administrador"`, `"Secretaria"`, or
+  `"Estudiante"`). Used by the fallback path to route student credentials to
+  `CuentasEstudiantes`.
+</ParamField>
+
+## listar() Return Convention
+
+All three data-access interfaces share the same `listar()` return type: `List<String[]>`. Each element is a `String[]` whose positions match the column order of the `SELECT` statement.
+
+<CardGroup cols={3}>
+  <Card title="EstudianteDAO.listar()">
+    `row[0]` = carnet  
+    `row[1]` = nombre  
+    `row[2]` = carrera
+  </Card>
+  <Card title="CursoDAO.listar()">
+    `row[0]` = codigo  
+    `row[1]` = nombre  
+    `row[2]` = creditos (String)  
+    `row[3]` = semestre (String)
+  </Card>
+  <Card title="MatriculaDAO.listar()">
+    `row[0]` = carnet  
+    `row[1]` = codigo\_curso
+  </Card>
+</CardGroup>
+
+The numeric fields `creditos` and `semestre` are stored as `String` in the array (via `String.valueOf(rs.getInt(...))`). The caller is responsible for parsing them back to `int` when constructing domain objects.
+
+## Typical Usage Pattern
+
+The application bootstraps each panel by calling `listar()` once to hydrate the in-memory data structures, then calls `insertar`, `actualizar`, or `eliminar` in response to user actions.
+
+```java
+IEstudianteDAO dao = new EstudianteDAO();
+
+// Insert a new student
+dao.insertar("2024001", "Ana Ramos", "Computación");
+
+// Load all students from the database into the BST
+List<String[]> rows = dao.listar();
+for (String[] row : rows) {
+    // row[0]=carnet, row[1]=nombre, row[2]=carrera
+    arbolEstudiantes.insertar(new Estudiante(row[0], row[1], row[2]));
+}
+
+// Update an existing record
+dao.actualizar("2024001", "Ana María Ramos", "Computación");
+
+// Remove the record
+dao.eliminar("2024001");
+```
+
+<Note>
+  `boolean` return values indicate whether at least one row was affected
+  (`executeUpdate() > 0`). A `false` result can mean either a genuine database
+  error **or** that no matching row existed — check the SLF4J log output to
+  distinguish between the two cases.
+</Note>
+
+## Offline / Fallback Behaviour
+
+The SQL Server connection is opportunistic. Every DAO method wraps its logic in a `try-with-resources` block and catches `Exception`. On failure it logs a warning at `WARN` level and returns `false` / an empty list without throwing. This means:
+
+- GUI panels continue to function using the in-memory data structures.
+- Any changes made while offline are held in RAM only.
+- `PersistenciaAcademica.guardar()` can still write those changes to the TSV fallback files on disk.
+
+See the [Persistence](/architecture/persistence) page for details on the TSV fallback mechanism.

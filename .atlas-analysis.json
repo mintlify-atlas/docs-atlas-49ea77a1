@@ -1,0 +1,116 @@
+{
+  "projectType": "saas",
+  "projectName": "Sistema de Gestión Académica — UTP AED",
+  "projectDescription": "A Java Swing desktop application for academic management at a technical institute, implementing custom data structures (BST, linked lists, stacks, matrices) for student enrollment, course management, and administrative workflows backed by SQL Server.",
+  "theme": "maple",
+  "primaryColor": "#19468C",
+  "lightColor": "#C8E1FF",
+  "darkColor": "#0F2850",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "configuration"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/students",
+              "features/courses",
+              "features/enrollment",
+              "features/requests",
+              "features/history"
+            ]
+          },
+          {
+            "group": "User Roles",
+            "pages": [
+              "roles/overview",
+              "roles/admin",
+              "roles/secretary",
+              "roles/student"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Architecture",
+        "groups": [
+          {
+            "group": "Data Structures",
+            "pages": [
+              "architecture/overview",
+              "architecture/bst-estudiantes",
+              "architecture/linked-list-matricula",
+              "architecture/stack-historial",
+              "architecture/matrix-semestres",
+              "architecture/array-cursos"
+            ]
+          },
+          {
+            "group": "Data Layer",
+            "pages": [
+              "architecture/dao-layer",
+              "architecture/persistence",
+              "architecture/database-schema"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Student management via Binary Search Tree (BST) indexed by student ID (carnet)",
+    "Course management using dynamic arrays and linked lists organized by semester",
+    "Enrollment management via singly-linked list with per-student lookup",
+    "Undo/history stack (PilaAcciones_U3) tracking all enrollment actions",
+    "Semester matrix (MatrizSemestres) for 2D course layout by semester slot",
+    "Role-based access control: Administrator, Secretary, Student",
+    "Dual persistence: SQL Server (DAO layer) and local TSV file fallback",
+    "Excel export for courses, students, and enrollments via Apache POI",
+    "Request queue (FIFO) for student academic requests with admin resolution",
+    "Swing GUI with gradient-painted panels and role-filtered navigation"
+  ],
+  "publicApiSurface": [
+    "ArbolEstudiantes.insertar(Estudiante)",
+    "ArbolEstudiantes.buscar(String carnet)",
+    "ArbolEstudiantes.actualizar(String carnet, String nuevoNombre, String nuevaCarrera)",
+    "ArbolEstudiantes.eliminar(String carnet)",
+    "ArbolEstudiantes.inorden(Consumer<Estudiante>)",
+    "ListaMatricula.agregar(Matricula)",
+    "ListaMatricula.eliminar(String carnet, String codigoCurso)",
+    "ListaMatricula.buscar(String carnet, String codigoCurso)",
+    "ListaMatricula.buscarPorCarnet(String carnet)",
+    "ListaMatricula.recorrer(Consumer<Matricula>)",
+    "PilaAcciones_U3.apilar(AccionMatricula)",
+    "PilaAcciones_U3.desapilar()",
+    "PilaAcciones_U3.recorrer(Consumer<AccionMatricula>)",
+    "MatrizSemestres.insertarPorSemestre(Curso)",
+    "MatrizSemestres.eliminarPorCodigo(String codigo, int semestre)",
+    "MatrizSemestres.actualizarCurso(String codigo, Curso actualizado)",
+    "ArregloCursos.insertar(Curso)",
+    "ArregloCursos.buscar(String codigo)",
+    "ArregloCursos.eliminarPorCodigo(String codigo)",
+    "ArregloCursos.obtenerCursos()",
+    "ListaCursos.insertar(Curso)",
+    "ListaCursos.buscar(String codigo)",
+    "ListaCursos.recorrer(Consumer<Curso>)",
+    "IEstudianteDAO.insertar / listar / actualizar / eliminar",
+    "ICursoDAO.insertar / listar / actualizar / eliminar",
+    "IMatriculaDAO.insertar / listar / eliminar",
+    "PersistenciaAcademica.guardar(...)",
+    "PersistenciaAcademica.cargar(...)",
+    "ExportadorExcel.exportarCursos(ArregloCursos, File)",
+    "ExportadorExcel.exportarEstudiantes(ArbolEstudiantes, File)",
+    "ExportadorExcel.exportarMatriculas(ListaMatricula, File)",
+    "CuentasEstudiantes.registrarPorMatricula(String carnet)",
+    "CuentasEstudiantes.autenticar(String usuario, String password)"
+  ]
+}

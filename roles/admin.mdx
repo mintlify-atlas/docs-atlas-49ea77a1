@@ -1,0 +1,95 @@
+---
+title: "Administrator Role: Full System Access and Request Management"
+sidebarTitle: "Administrator"
+description: "Administrators have unrestricted access to all panels — student, course, enrollment, history, and request resolution — in the academic management system."
+---
+
+Administrators have unrestricted access to every panel in the `MenuPrincipal` sidebar. They are the only role that can open the **Atender Solicitudes (Admin)** panel, which allows them to review and close requests submitted by students. Because all panel visibility flags resolve to `true` for an admin, the sidebar displays the full set of navigation buttons without any hidden entries.
+
+## Available Panels
+
+<Steps>
+  <Step title="Gestión de Cursos">
+    Opens `PanelCursos`, which provides full create, edit, and delete operations on the course catalog. Courses are stored in both a `ListaCursos` (linked list) and an `ArregloCursos` (array-backed structure), and are organised by semester through a `MatrizSemestres`.
+  </Step>
+  <Step title="Gestión de Estudiantes">
+    Opens `PanelEstudiantes`, backed by an `ArbolEstudiantes` binary search tree. Administrators can register new students, update existing records, and delete students from the registry.
+  </Step>
+  <Step title="Matrícula">
+    Opens `PanelMatricula` for enrolling and un-enrolling students. Every enrolment action is pushed onto the shared `PilaAcciones_U3` history stack and, when a new student is enrolled for the first time, `CuentasEstudiantes.registrarPorMatricula(carnet)` is called automatically to create their login account.
+  </Step>
+  <Step title="Historial Académico">
+    Opens `PanelHistorial`, a read-only view of the `PilaAcciones_U3` stack. Administrators can inspect the full chronological trail of enrolment actions across all students.
+  </Step>
+  <Step title="Solicitudes">
+    Opens `PanelSolicitudesEstudiante`, which shows the shared `Queue<Solicitud>`. Administrators can view all pending requests in the queue alongside students.
+  </Step>
+  <Step title="Atender Solicitudes (Admin)">
+    Opens `PanelAdministradorSolicitudes` — exclusive to the administrator role. This panel lets administrators dequeue and close student requests. Attempting to open it with any other role triggers an access-denied dialog:
+
+    ```java
+    // MenuPrincipal.java
+    if (!(rolClick.equals("admin") || rolClick.equals("administrador"))) {
+        JOptionPane.showMessageDialog(this,
+            "Acceso restringido solo para administradores.");
+        return;
+    }
+    ```
+  </Step>
+</Steps>
+
+## Default Credentials
+
+The default administrator account is seeded into the `usuarios` table by `schema.sql`:
+
+```sql
+INSERT INTO usuarios (username, password, rol)
+VALUES ('admin', '1234', 'Administrador');
+```
+
+| Field | Value |
+|---|---|
+| Username | `admin` |
+| Password | `1234` |
+| Role (`rol`) | `Administrador` |
+
+## Login Path
+
+When the login form is submitted with the **Administrador** role selected, `UsuarioDAO.autenticar()` executes a case-insensitive query against the `usuarios` table:
+
+```java
+// UsuarioDAO.java
+String sql = "SELECT * FROM usuarios WHERE LOWER(username) = LOWER(?)";
+```
+
+On a successful match, the returned `Usuario` object is constructed without a `carnet`:
+
+```java
+// carnet is null for admin accounts read from the DB
+return new Usuario(username, password, rol, carnet); // carnet = null
+```
+
+If the database is unreachable, the fallback authenticator in `UsuarioDAO` accepts `admin`/`1234` in-memory so the application continues to function offline:
+
+```java
+// UsuarioDAO.java — autenticarFallback()
+if (u.equals("admin") && p.equals("1234")) {
+    return new Usuario(u, p, "Administrador"); // no carnet field
+}
+```
+
+<Warning>
+  The fallback hard-codes `admin`/`1234`. If the database is offline, **anyone** with knowledge of these credentials can authenticate. Ensure the SQL Server instance is reachable in production environments.
+</Warning>
+
+<Tip>
+  Change the default password in the `usuarios` table before deploying to a shared or networked environment:
+
+  ```sql
+  UPDATE usuarios
+  SET password = 'your_secure_password'
+  WHERE username = 'admin';
+  ```
+
+  The hard-coded fallback in `UsuarioDAO.autenticarFallback()` should also be removed or replaced with a secure alternative for production use.
+</Tip>
