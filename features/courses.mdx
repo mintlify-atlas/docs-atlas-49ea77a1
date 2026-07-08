@@ -35,13 +35,13 @@ public Curso(String codigo, String nombre, int creditos, int semestre) {
 Courses are stored in all three structures at the same time. Each structure serves a distinct role:
 
 <CardGroup cols={3}>
-  <Card title="ArregloCursos" icon="table">
+  <Card title="ArregloCursos" icon="table" href="/features/courses#arreglocursos">
     A fixed-capacity array (default 100, auto-resizes by doubling). Used for **index-based access**, table rendering, and Excel export via `obtenerCursos()`. Supports `buscar(codigo)` by linear scan and `eliminarPorCodigo(codigo)` by shifting.
   </Card>
-  <Card title="ListaCursos" icon="list">
+  <Card title="ListaCursos" icon="list" href="/features/courses#listacursos">
     A singly-linked list. Used for **combo-box population** in the enrollment panel (`recorrer(Consumer<Curso>)`) and for `buscar(codigo)` lookups during enrollment creation. Traversal visits nodes in insertion order.
   </Card>
-  <Card title="MatrizSemestres" icon="grid-2x2">
+  <Card title="MatrizSemestres" icon="grid-2x2" href="/features/courses#matrizsemestres">
     A 10 × 10 two-dimensional array (`Curso[10][10]`). Row index = `semestre - 1`. Used for **semester-grouped views**. Each row holds up to 10 courses per semester. `insertarPorSemestre(curso)` finds the first null slot in the correct row.
   </Card>
 </CardGroup>

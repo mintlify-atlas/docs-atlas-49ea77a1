@@ -1,5 +1,5 @@
 ---
-title: "Student Management: BST-Indexed Registry"
+title: "Student Management: BST Registry and CRUD Operations"
 sidebarTitle: "Students"
 description: "Add, search, update, and remove students from the BST-indexed registry. Export to Excel and understand how carnet is the unique identifier."
 ---
@@ -132,14 +132,14 @@ The header row is styled with a royal-blue background and bold white text. All c
 ```java
 // Build and populate the BST
 ArbolEstudiantes arbol = new ArbolEstudiantes();
-arbol.insertar(new Estudiante("2024001", "María López", "Computación"));
-arbol.insertar(new Estudiante("2023050", "Pedro Ramírez", "Contabilidad"));
+arbol.insertar(new Estudiante("2024001", "María López", "DESARROLLO DE SISTEMAS"));
+arbol.insertar(new Estudiante("2023050", "Pedro Ramírez", "CONTABILIDAD"));
 
 // BST lookup — O(log n) average
 Estudiante e = arbol.buscar("2024001");
 
 // In-place update (no re-insertion)
-arbol.actualizar("2024001", "María López Ruiz", "Computación");
+arbol.actualizar("2024001", "María López Ruiz", "DESARROLLO DE SISTEMAS");
 
 // In-order traversal — ascending carnet order
 arbol.inorden(est -> System.out.println(est.getNombre()));

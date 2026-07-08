@@ -47,7 +47,7 @@ The project follows a layered MVC layout inside the `src/` directory.
 | `ESTRUCTURAS/` | The five custom data structures: `ArbolEstudiantes`, `ListaMatricula`, `PilaAcciones_U3`, `MatrizSemestres`, `ArregloCursos`, plus the supporting `ListaCursos` and `AccionMatricula` types |
 | `Util/` | Cross-cutting utilities: `ConexionSQL` (connection factory reading `config.properties`), `PersistenciaAcademica` (TSV read/write), `ExportadorExcel`, `CuentasEstudiantes` |
 
-The entry point is `gui.Main`, which sets the Metal cross-platform Look and Feel, applies the shared `UIConstants` colour palette, and then opens `LoginFrame` on the Swing Event Dispatch Thread.
+The entry point is `gui.Main`, which sets the Metal cross-platform Look and Feel, applies the shared `UIConstants` colour palette, and then opens `LoginFrame` on the Swing Event Dispatch Thread. `ConexionSQL` loads the configuration file from the classpath using `ConexionSQL.class.getClassLoader().getResourceAsStream("config.properties")`.
 
 ## Technology Stack
 

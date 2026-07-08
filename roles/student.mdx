@@ -81,7 +81,22 @@ Each non-blank, non-comment line in the file is treated as a valid carnet. Authe
 
 ## Account Auto-Creation
 
-Students do not self-register. When a secretary or administrator enrolls a student through the **Matrícula** panel for the first time, `CuentasEstudiantes.registrarPorMatricula(carnet)` is invoked automatically:
+Students do not self-register. `CuentasEstudiantes.registrarPorMatricula(carnet)` is called in two places to keep the accounts file up to date:
+
+1. **During enrollment** — when a secretary or administrator enrolls a student through the **Matrícula** panel (`PanelMatricula`), the method is called immediately after the enrollment is recorded successfully.
+2. **On application startup** — when `PersistenciaAcademica.cargar()` loads persisted data from disk, it iterates over every saved enrollment and calls `registrarPorMatricula` for each one, ensuring the accounts file remains consistent after a restart.
+
+```java
+// PanelMatricula.java — called after a successful enrollment
+CuentasEstudiantes.registrarPorMatricula(carnet);
+
+// PersistenciaAcademica.java — called for every enrollment during data load
+listaMatricula.recorrer(
+    m -> CuentasEstudiantes.registrarPorMatricula(m.getEstudiante().getCarnet())
+);
+```
+
+The underlying method is idempotent — if the carnet already exists in the file it is simply skipped, so calling it multiple times has no side effects:
 
 ```java
 // CuentasEstudiantes.java
@@ -92,14 +107,12 @@ public static void registrarPorMatricula(String carnetRaw) {
     File f = archivo();
     FileUtils.forceMkdir(f.getParentFile());
     Set<String> carnets = leerCarnets(f);
-    if (carnets.contains(carnet)) return; // idempotent
+    if (carnets.contains(carnet)) return; // idempotent — skip if already present
 
     carnets.add(carnet);
     FileUtils.writeLines(f, StandardCharsets.UTF_8.name(), carnets);
 }
 ```
-
-The method is idempotent — enrolling the same student multiple times will not create duplicate entries.
 
 <Note>
   A student account is created the **first time** the student is enrolled. Until that enrollment occurs, the carnet is not present in the accounts file and the student cannot log in.

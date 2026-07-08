@@ -11,8 +11,8 @@ The Sistema de Gestión Académica — UTP AED implements a role-based access co
 | Role | Default Login | Panels Accessible | Key Operations |
 |---|---|---|---|
 | **Administrator** | `admin` / `1234` | All panels | Full CRUD on courses, students & enrollments; review and close student requests |
-| **Secretary** | `secretaria` / `1234` | Courses, Students, Enrollment | CRUD on academic catalog and student registry |
-| **Student** | `<carnet>` / `1234` | My Enrollments, Requests, History | View own enrollments; submit and track academic requests |
+| **Secretary** | `secretaria` / `1234` | Courses, Students, Enrollment, Solicitudes | CRUD on academic catalog, student registry, and access to the student request queue |
+| **Student** | `<carnet>` / `1234` | My Enrollments, Solicitudes, History | View own enrollments; submit and track academic requests |
 
 ## How Authentication Works
 
@@ -61,14 +61,22 @@ The login flow in `LoginFrame` collects a username, password, and a role selecti
 
 ## Student Account Creation
 
-Student accounts are created automatically — there is no manual registration screen. When a secretary or administrator enrolls a student for the first time through the **Matrícula** panel, the system calls:
+Student accounts are created automatically — there is no manual registration screen. `CuentasEstudiantes.registrarPorMatricula(carnet)` is invoked in two places:
+
+1. **During enrollment** — when a secretary or administrator enrolls a student through the **Matrícula** panel (`PanelMatricula`), the method is called immediately after a successful enrollment is recorded.
+2. **On application startup** — when `PersistenciaAcademica.cargar()` loads saved data from disk, it iterates over all persisted enrollments and calls `registrarPorMatricula` for each one, ensuring the accounts file stays consistent with the enrollment list.
 
 ```java
-// Called internally during enrollment
+// PanelMatricula.java — called after a successful enrollment
 CuentasEstudiantes.registrarPorMatricula(carnet);
+
+// PersistenciaAcademica.java — called during data load at startup
+listaMatricula.recorrer(
+    m -> CuentasEstudiantes.registrarPorMatricula(m.getEstudiante().getCarnet())
+);
 ```
 
-This writes the student's carnet as a new line in `cuentas_estudiantes.txt`, enabling that carnet to be used as a login username from that point onward.
+The method is idempotent — if the carnet is already in the file it is simply skipped, so calling it multiple times causes no side effects. It writes the student's carnet as a new line in `cuentas_estudiantes.txt`, enabling that carnet to be used as a login username from that point onward.
 
 <Note>
   A student who has never been enrolled cannot log in, because their carnet will not yet exist in the accounts file.

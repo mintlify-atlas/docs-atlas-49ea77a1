@@ -1,7 +1,7 @@
 ---
 title: "ArregloCursos: Dynamic Array for the Course Catalog"
 sidebarTitle: "Array Cursos"
-description: "ArregloCursos is a dynamic array starting at capacity 100, doubling on overflow. It supports index-based access, code-based search, and is used for Excel export."
+description: "ArregloCursos is a Curso[] dynamic array starting at capacity 100, doubling on overflow. Supports indexed access, code search, and Apache POI Excel export."
 ---
 
 `ArregloCursos` in `estructuras.ArregloCursos` is a dynamic array backed by a plain `Curso[]`. The initial capacity is 100 elements. When the logical size `contador` reaches the physical array length, a `redimensionar()` call creates a new array at twice the capacity and copies all elements using `System.arraycopy`. The class is the primary data source for Apache POI Excel export, and its `obtener(int indice)` method enables O(1) random access that the linked structures cannot provide.

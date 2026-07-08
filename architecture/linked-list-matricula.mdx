@@ -1,7 +1,7 @@
 ---
 title: "ListaMatricula: Singly-Linked List for Enrollment Records"
 sidebarTitle: "Lista Matrícula"
-description: "ListaMatricula stores enrollment records as a singly-linked list. It supports append, search by student or (student, course) pair, update, delete, and functional traversal."
+description: "ListaMatricula is a singly-linked list of Matricula nodes keyed by carnet and course code. Provides append, lookup, per-student filter, update, and delete."
 ---
 
 `ListaMatricula` in `estructuras.ListaMatricula` is a singly-linked list whose elements are `Matricula` model objects. New records are always appended at the tail to preserve insertion order. The identity of an enrollment record is the composite pair `(carnet, codigoCurso)` — there is no auto-generated numeric ID. All string comparisons across the list use `equalsIgnoreCase` so that carnet and course-code casing differences never cause silent mismatches.

@@ -37,7 +37,7 @@ public class AccionMatricula {
 `PilaAcciones_U3` is a custom singly-linked stack (not `java.util.Stack`). Each internal `Nodo` holds an `AccionMatricula` and a pointer to the next node. The `tope` field always points to the most recently pushed action.
 
 <CardGroup cols={2}>
-  <Card title="Push — apilar()" icon="arrow-up">
+  <Card title="Push — apilar()" icon="arrow-up" href="/features/history#how-pilaacciones_u3-works">
     Creates a new node, sets its `siguiente` to the current `tope`, then advances `tope` to the new node. O(1).
 
     ```java
@@ -48,7 +48,7 @@ public class AccionMatricula {
     }
     ```
   </Card>
-  <Card title="Pop — desapilar()" icon="arrow-down">
+  <Card title="Pop — desapilar()" icon="arrow-down" href="/features/history#how-pilaacciones_u3-works">
     Reads the action at `tope`, advances `tope` to `tope.siguiente`, and returns the action. Returns `null` if empty. O(1).
 
     ```java
@@ -60,7 +60,7 @@ public class AccionMatricula {
     }
     ```
   </Card>
-  <Card title="Traverse — recorrer()" icon="eye">
+  <Card title="Traverse — recorrer()" icon="eye" href="/features/history#how-pilaacciones_u3-works">
     Iterates from `tope` downward, passing each `AccionMatricula` to the provided `Consumer`. Non-destructive — `tope` is not modified. Used for audit display.
 
     ```java
@@ -73,7 +73,7 @@ public class AccionMatricula {
     }
     ```
   </Card>
-  <Card title="Copy — copiar()" icon="copy">
+  <Card title="Copy — copiar()" icon="copy" href="/features/history#how-pilaacciones_u3-works">
     Creates a full structural copy in two passes (invert into auxiliary, re-invert into result) so the copy has the same top-to-bottom order as the original. Used by `PanelHistorial` to avoid destroying the stack during display.
 
     ```java

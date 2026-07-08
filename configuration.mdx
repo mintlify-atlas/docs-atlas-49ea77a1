@@ -4,7 +4,7 @@ sidebarTitle: "Configuration"
 description: "Complete reference for src/config.properties — SQL Server connection parameters, default users, and local file persistence paths."
 ---
 
-The application reads all connection settings from `src/config.properties` at startup through the `ConexionSQL` utility class, which calls `getClass().getResourceAsStream("/config.properties")` to load the file from the classpath. If a valid SQL Server connection is established, all reads and writes go through the JDBC-based DAOs (`CursoDAO`, `EstudianteDAO`, `MatriculaDAO`, `UsuarioDAO`). If the connection cannot be established, the application automatically switches to the local TSV persistence model managed by `PersistenciaAcademica`, which stores data as tab-separated files under `~/.proyecto_utp_aed_datos/`.
+The application reads all connection settings from `src/config.properties` at startup through the `ConexionSQL` utility class, which calls `ConexionSQL.class.getClassLoader().getResourceAsStream("config.properties")` to load the file from the classpath. If a valid SQL Server connection is established, all reads and writes go through the JDBC-based DAOs (`CursoDAO`, `EstudianteDAO`, `MatriculaDAO`, `UsuarioDAO`). If the connection cannot be established, the application automatically switches to the local TSV persistence model managed by `PersistenciaAcademica`, which stores data as tab-separated files under `~/.proyecto_utp_aed_datos/`.
 
 ## Connection Properties
 

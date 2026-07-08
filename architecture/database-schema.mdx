@@ -131,6 +131,15 @@ Stores academic requests submitted by students (e.g. grade reviews, certificate 
 | `atendida` | `BIT` | DEFAULT `0` | `0` = pending, `1` = attended |
 | `fecha_atencion` | `DATETIME` | NULL | Set when the request is marked as attended |
 
+<Note>
+  The Java `Solicitud` model has a `tipo` field (request type), and the TSV
+  persistence file `solicitudes.tsv` includes `tipo` as its second column.
+  However, the `Solicitudes` table in `schema.sql` does **not** have a `tipo`
+  column — the field only exists in the in-memory model and the local TSV backup.
+  If you need to persist `tipo` in SQL Server, add a `tipo VARCHAR(50)` column
+  to the `Solicitudes` table and update the INSERT/SELECT statements accordingly.
+</Note>
+
 ## Entity–Relationship Summary
 
 <CardGroup cols={2}>

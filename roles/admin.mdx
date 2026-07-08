@@ -16,7 +16,7 @@ Administrators have unrestricted access to every panel in the `MenuPrincipal` si
     Opens `PanelEstudiantes`, backed by an `ArbolEstudiantes` binary search tree. Administrators can register new students, update existing records, and delete students from the registry.
   </Step>
   <Step title="Matrícula">
-    Opens `PanelMatricula` for enrolling and un-enrolling students. Every enrolment action is pushed onto the shared `PilaAcciones_U3` history stack and, when a new student is enrolled for the first time, `CuentasEstudiantes.registrarPorMatricula(carnet)` is called automatically to create their login account.
+    Opens `PanelMatricula` for enrolling and un-enrolling students. Every enrolment action is pushed onto the shared `PilaAcciones_U3` history stack and `CuentasEstudiantes.registrarPorMatricula(carnet)` is called automatically after each successful enrollment to ensure the student has a login account. The method is idempotent — if the carnet is already registered it is simply skipped.
   </Step>
   <Step title="Historial Académico">
     Opens `PanelHistorial`, a read-only view of the `PilaAcciones_U3` stack. Administrators can inspect the full chronological trail of enrolment actions across all students.

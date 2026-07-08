@@ -1,7 +1,7 @@
 ---
-title: "Data Structures Architecture: Five Custom Implementations"
+title: "Data Structures Architecture: Six Custom Implementations"
 sidebarTitle: "Overview"
-description: "The system uses five custom data structures instead of Java collections — BST, linked list, stack, 2D matrix, and dynamic array — each serving a distinct access pattern."
+description: "Six custom structures — BST, two linked lists, LIFO stack, 2D matrix, dynamic array — replace java.util collections as a core AED course requirement."
 ---
 
 All collections in *Sistema de Gestión Académica — UTP AED* are hand-written inside the `estructuras` package as a core requirement of the Algorithms and Data Structures (AED) course. No `ArrayList`, `HashMap`, `Stack`, or any other class from `java.util` is used for domain data. Each structure was chosen deliberately to match the access pattern of the panel that consumes it — ordered lookup for students, sequential filtering for enrollments, LIFO audit trail for actions, grid layout for semesters, and index-based export for the course catalog.
@@ -57,6 +57,6 @@ All collections in *Sistema de Gestión Académica — UTP AED* are hand-written
     icon="bars"
     href="/architecture/array-cursos"
   >
-    Dynamic array starting at capacity 100, doubling on overflow. Primary source for iteration and Apache POI Excel export.
+    Dynamic array starting at capacity 100, doubling on overflow. Primary source for index-based iteration and Apache POI Excel export. Also covers the parallel ListaCursos linked list for combo-box traversal.
   </Card>
 </CardGroup>

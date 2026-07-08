@@ -1,10 +1,10 @@
 ---
 title: "Student Enrollment: Register and Manage Course Registrations"
 sidebarTitle: "Enrollment"
-description: "Enroll students in courses, view and cancel registrations, and track all enrollment actions in the undo stack. Export to Excel."
+description: "Enroll students in courses using PanelMatricula, view and cancel registrations, undo recent actions via the history stack, and export to Excel."
 ---
 
-Enrollment is managed through two complementary panels. **`PanelMatricula`** is available to **Administrator** and **Secretary** roles and provides the full enrollment management interface — register, update, cancel, and undo. **`PanelMisMatriculas`** is exclusive to **Students** and shows only their own enrolled courses. Both panels share the same `ListaMatricula` singly-linked list as the in-memory store, backed by `MatriculaDAO` for SQL Server persistence. Every enrollment or cancellation is also pushed onto the shared `PilaAcciones_U3` stack so that actions can be reviewed in the History panel and undone if needed.
+Enrollment is managed through two complementary panels. **`PanelMatricula`** is available to **Administrator** and **Secretary** roles and provides the full enrollment management interface — register, update, cancel, and undo. **`PanelMisMatriculas`** is exclusive to **Students** and shows only their own enrolled courses. Both panels share the same `ListaMatricula` singly-linked list as the in-memory store, backed by `MatriculaDAO` for SQL Server persistence. `PanelMatricula` also holds a reference to the shared `PilaAcciones_U3` stack, which it reads (pops) to implement the **Deshacer** (undo) feature that reverses recent enrollment operations.
 
 ## The `Matricula` Data Model
 
@@ -54,7 +54,11 @@ Key methods used by the enrollment panels:
     ```java
     Estudiante est = arbolEstudiantes.buscar(carnet);
     Curso curso    = listaCursos.buscar(codigo);
-    Matricula m    = new Matricula(est, curso);
+
+    if (est == null || curso == null) {
+        JOptionPane.showMessageDialog(this, "Estudiante o curso no encontrado.");
+        return;
+    }
 
     dao.MatriculaDAO matriculaDAO = new dao.MatriculaDAO();
     boolean exitoSQL = matriculaDAO.insertar(carnet, codigo);
@@ -135,15 +139,7 @@ The table shows **Código**, **Curso**, **Créditos**, and **Semestre** columns 
 
 ## Action History Tracking
 
-Every enrollment and cancellation in `PanelMatricula` is pushed onto the `PilaAcciones_U3` stack for audit and undo purposes. See the [History](/features/history) page for full details on the stack structure.
-
-```java
-// Pushing an enrollment action onto the stack
-pilaHistorial.apilar(new AccionMatricula("REGISTRO", matricula));
-
-// Pushing a cancellation
-pilaHistorial.apilar(new AccionMatricula("ELIMINACIÓN", matricula));
-```
+`PanelMatricula` receives the shared `PilaAcciones_U3 pilaHistorial` reference from `MenuPrincipal`. The **Deshacer** button pops the most recent `AccionMatricula` off the stack and reverses the corresponding database operation. The stack is populated externally — for example by other components or future integrations that call `pilaHistorial.apilar(new AccionMatricula(...))`. See the [History](/features/history) page for full details on the stack structure and `AccionMatricula` fields.
 
 ---
 
@@ -171,21 +167,29 @@ For the student report, a filtered `ListaMatricula` containing only that student
 ## Full Usage Example
 
 ```java
-// Resolve student and course from in-memory structures
-Estudiante est = arbolEstudiantes.buscar("2024001");
-Curso cur      = listaCursos.buscar("AED101");
-
-// Create and persist the enrollment
-Matricula m = new Matricula(est, cur);
-listaMatricula.agregar(m);
-pilaHistorial.apilar(new AccionMatricula("REGISTRO", m));
+// Persist enrollment via DAO (PanelMatricula delegates to SQL)
+dao.MatriculaDAO matriculaDAO = new dao.MatriculaDAO();
+boolean ok = matriculaDAO.insertar("2024001", "AED101");
+if (ok) {
+    CuentasEstudiantes.registrarPorMatricula("2024001");
+    cargarMatriculasDesdeSQL(); // rebuilds ListaMatricula from SQL
+}
 
 // Student self-view: filter enrollments by carnet
 List<Matricula> misMatriculas = listaMatricula.buscarPorCarnet("2024001");
 
-// Cancel a specific enrollment
-listaMatricula.eliminar("2024001", "AED101");
-pilaHistorial.apilar(new AccionMatricula("ELIMINACIÓN", m));
+// Search a specific enrollment by composite key
+Matricula encontrada = listaMatricula.buscar("2024001", "AED101");
+
+// Cancel a specific enrollment via DAO
+matriculaDAO.eliminar("2024001", "AED101");
+cargarMatriculasDesdeSQL();
+
+// Undo the last stack action (if any was pushed externally)
+if (!pilaHistorial.estaVacia()) {
+    AccionMatricula ultima = pilaHistorial.desapilar();
+    // reverse the operation based on ultima.getTipo()
+}
 ```
 
 <Tip>

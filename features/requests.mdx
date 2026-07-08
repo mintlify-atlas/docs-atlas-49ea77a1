@@ -1,5 +1,5 @@
 ---
-title: "Academic Request Management: FIFO Queue for Student Petitions"
+title: "Academic Requests: FIFO Queue for Student Petitions"
 sidebarTitle: "Requests"
 description: "Students submit academic requests that enter a FIFO queue. Administrators review and resolve each request, recording the attention date and status."
 ---
@@ -87,10 +87,10 @@ if (!(rolClick.equals("admin") || rolClick.equals("administrador"))) {
 The panel is divided into two tables by a `JSplitPane`:
 
 <CardGroup cols={2}>
-  <Card title="Solicitudes Pendientes" icon="clock">
+  <Card title="Solicitudes Pendientes" icon="clock" href="/features/requests#administrator-workflow--paneladministradorsolicitudes">
     Lists all requests still in the queue (`atendida = false`), displayed in FIFO order. Columns: Carnet, Tipo, Descripción, Fecha de Envío.
   </Card>
-  <Card title="Solicitudes Atendidas" icon="circle-check">
+  <Card title="Solicitudes Atendidas" icon="circle-check" href="/features/requests#administrator-workflow--paneladministradorsolicitudes">
     Lists all requests resolved in the current session (moved out of the queue), stored in a local `List<Solicitud>`. Columns: Carnet, Tipo, Descripción, Fecha de Envío, Fecha de Atención.
   </Card>
 </CardGroup>
@@ -168,14 +168,14 @@ These methods are called directly by both panels when populating the table rows.
 
 ## Persistence
 
-Solicitudes are saved to a tab-separated file (`solicitudes.tsv`) with six columns:
+`PersistenciaAcademica` can save and reload solicitudes to a tab-separated file (`solicitudes.tsv`) located under `~/.proyecto_utp_aed_datos/`. The file has six tab-separated columns:
 
-| Column 1 | Column 2 | Column 3    | Column 4 | Column 5       | Column 6         |
-| -------- | -------- | ----------- | -------- | -------------- | ---------------- |
-| carnet   | tipo     | descripcion | fecha    | atendida (0/1) | fechaAtencion    |
+| Column 1 | Column 2 | Column 3    | Column 4                          | Column 5       | Column 6                          |
+| -------- | -------- | ----------- | --------------------------------- | -------------- | --------------------------------- |
+| carnet   | tipo     | descripcion | fecha (ISO_LOCAL_DATE_TIME)       | atendida (0/1) | fechaAtencion (ISO_LOCAL_DATE_TIME or empty) |
 
-`atendida` is serialised as `0` (false) or `1` (true). `fechaAtencion` is an empty string when null.
+`atendida` is serialised as `0` (false) or `1` (true). `fechaAtencion` is an empty string when null. Dates use `DateTimeFormatter.ISO_LOCAL_DATE_TIME` (e.g. `2024-01-15T10:30:00`).
 
 <Warning>
-  The queue is **shared in memory** between `PanelSolicitudesEstudiante` and `PanelAdministradorSolicitudes` via the same `Queue<Solicitud>` reference held in `MenuPrincipal`. If the application is restarted, any queued but unattended requests that were not persisted to `solicitudes.tsv` will be lost. Ensure persistence is invoked on application close.
+  The queue is **shared in memory** between `PanelSolicitudesEstudiante` and `PanelAdministradorSolicitudes` via the same `Queue<Solicitud>` reference held in `MenuPrincipal`. `MenuPrincipal` does not automatically call `PersistenciaAcademica.guardar()` — if the application is restarted without explicitly persisting, any queued but unattended requests that have not been saved will be lost.
 </Warning>

@@ -58,7 +58,7 @@ This guide walks you through everything you need to have the Sistema de Gestión
     db.trustCertificate=true
     ```
 
-    The `ConexionSQL` utility reads this file at startup using `getClass().getResourceAsStream("/config.properties")`. All five properties (`db.server`, `db.port`, `db.name`, `db.user`, `db.password`) must be present or the JDBC connection will fail and the application will fall back to local TSV files.
+    The `ConexionSQL` utility reads this file at startup using `ConexionSQL.class.getClassLoader().getResourceAsStream("config.properties")`. All seven properties (`db.server`, `db.port`, `db.name`, `db.user`, `db.password`, `db.encrypt`, `db.trustCertificate`) must be present or the JDBC connection will fail and the application will fall back to local TSV files.
   </Step>
 
   <Step title="Build and run">
@@ -90,7 +90,7 @@ This guide walks you through everything you need to have the Sistema de Gestión
     | Username | Password | Role (drop-down) | Access |
     |---|---|---|---|
     | `admin` | `1234` | Administrador | Full access — courses, students, enrollment, history, requests, and admin request management |
-    | `secretaria` | `1234` | Secretaría | Courses, students, enrollment, and student requests |
+    | `secretaria` | `1234` | Secretaria | Courses, students, enrollment, and student requests |
     | `estudiante` | `1234` | Estudiante | Own enrolled courses, academic history, and submitting requests |
 
     On successful login, a welcome dialog confirms your role and the main window (`MenuPrincipal`) opens showing only the navigation buttons that apply to your role.
